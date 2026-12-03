@@ -114,6 +114,8 @@ private:
     QString INSTALLER_EXPORT normalizePathName(const QString &name);
 
     void INSTALLER_EXPORT setApplicationIcon(const QString &application, const QString &icon);
+    void INSTALLER_EXPORT setApplicationVersionInfo(const QString &application,
+        const QString &productName, const QString &productVersion, const QString &legalCopyright);
 #endif
 }
 
