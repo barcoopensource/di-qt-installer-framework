@@ -360,6 +360,7 @@ static int assemble(Input input, const QInstaller::Settings &settings, const Bin
         // no error handling as this is not fatal
         setApplicationIcon(tempFile, settings.installerApplicationIcon());
     }
+    setApplicationVersionInfo(tempFile, settings.applicationName(), settings.version(), settings.publisher());
 #elif defined(Q_OS_MACOS)
     if (isBundle) {
         // no error handling as this is not fatal

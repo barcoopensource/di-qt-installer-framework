@@ -33,9 +33,11 @@
 #include <errors.h>
 
 #include <QtCore/QDateTime>
+#include <QtCore/QByteArray>
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
 #include <QtCore/QEventLoop>
+#include <QtCore/QList>
 #include <QtCore/QTemporaryFile>
 #include <QtCore/QThread>
 #include <QtCore/QUrl>
@@ -659,6 +661,142 @@ typedef struct {
 
 
 #pragma pack(pop)
+
+static void appendVersionWord(QByteArray &data, quint16 value)
+{
+    data.append(char(value & 0xff));
+    data.append(char(value >> 8));
+}
+
+static void appendVersionDword(QByteArray &data, quint32 value)
+{
+    appendVersionWord(data, quint16(value & 0xffff));
+    appendVersionWord(data, quint16(value >> 16));
+}
+
+static void alignVersionData(QByteArray &data)
+{
+    while (data.size() % 4)
+        data.append('\0');
+}
+
+static void appendVersionString(QByteArray &data, const QString &value)
+{
+    for (const QChar character : value)
+        appendVersionWord(data, character.unicode());
+    appendVersionWord(data, 0);
+}
+
+static QByteArray makeVersionBlock(const QString &key, quint16 valueLength, quint16 type,
+    const QByteArray &value, const QList<QByteArray> &children = QList<QByteArray>())
+{
+    QByteArray block;
+    appendVersionWord(block, 0);
+    appendVersionWord(block, valueLength);
+    appendVersionWord(block, type);
+    appendVersionString(block, key);
+    alignVersionData(block);
+    block.append(value);
+
+    for (const QByteArray &child : children) {
+        alignVersionData(block);
+        block.append(child);
+    }
+
+    if (block.size() > 0xffff)
+        throw Error(QLatin1String("Windows version resource exceeds the supported size."));
+
+    const quint16 length = quint16(block.size());
+    block[0] = char(length & 0xff);
+    block[1] = char(length >> 8);
+    return block;
+}
+
+static QByteArray makeVersionStringBlock(const QString &key, const QString &value)
+{
+    if (value.size() >= 0xffff)
+        throw Error(QLatin1String("Windows version string exceeds the supported size."));
+
+    QByteArray valueData;
+    appendVersionString(valueData, value);
+    return makeVersionBlock(key, quint16(value.size() + 1), 1, valueData);
+}
+
+static QByteArray makeApplicationVersionResource(const QString &productName,
+    const QString &productVersion, const QString &legalCopyright)
+{
+    const DWORD fileVersion[] = { IFW_VERSION_WIN32 };
+    if (sizeof(fileVersion) / sizeof(fileVersion[0]) != 4)
+        throw Error(QLatin1String("IFW_VERSION_WIN32 must contain four components."));
+
+    const quint32 fileVersionMs = (fileVersion[0] << 16) | fileVersion[1];
+    const quint32 fileVersionLs = (fileVersion[2] << 16) | fileVersion[3];
+    QByteArray fixedInfo;
+    appendVersionDword(fixedInfo, 0xFEEF04BD);
+    appendVersionDword(fixedInfo, 0x00010000);
+    appendVersionDword(fixedInfo, fileVersionMs);
+    appendVersionDword(fixedInfo, fileVersionLs);
+    appendVersionDword(fixedInfo, fileVersionMs);
+    appendVersionDword(fixedInfo, fileVersionLs);
+    appendVersionDword(fixedInfo, 0x0000003f);
+    appendVersionDword(fixedInfo, 0);
+    appendVersionDword(fixedInfo, VOS__WINDOWS32);
+    appendVersionDword(fixedInfo, VFT_APP);
+    appendVersionDword(fixedInfo, 0);
+    appendVersionDword(fixedInfo, 0);
+    appendVersionDword(fixedInfo, 0);
+
+    QStringList fileVersionParts;
+    for (DWORD component : fileVersion)
+        fileVersionParts.append(QString::number(component));
+
+    const QList<QByteArray> stringValues = {
+        makeVersionStringBlock(QLatin1String("FileVersion"), fileVersionParts.join(QLatin1Char('.'))),
+        makeVersionStringBlock(QLatin1String("ProductName"), productName),
+        makeVersionStringBlock(QLatin1String("ProductVersion"), productVersion),
+        makeVersionStringBlock(QLatin1String("LegalCopyright"), legalCopyright)
+    };
+    const QByteArray stringTable = makeVersionBlock(QLatin1String("040904B0"), 0, 1,
+        QByteArray(), stringValues);
+    const QByteArray stringFileInfo = makeVersionBlock(QLatin1String("StringFileInfo"), 0, 1,
+        QByteArray(), QList<QByteArray>() << stringTable);
+
+    QByteArray translation;
+    appendVersionWord(translation, 0x0409);
+    appendVersionWord(translation, 1200);
+    const QByteArray translationValue = makeVersionBlock(QLatin1String("Translation"), 4, 0,
+        translation);
+    const QByteArray varFileInfo = makeVersionBlock(QLatin1String("VarFileInfo"), 0, 1,
+        QByteArray(), QList<QByteArray>() << translationValue);
+
+    return makeVersionBlock(QLatin1String("VS_VERSION_INFO"), quint16(fixedInfo.size()), 0,
+        fixedInfo, QList<QByteArray>() << stringFileInfo << varFileInfo);
+}
+
+void QInstaller::setApplicationVersionInfo(const QString &application, const QString &productName,
+    const QString &productVersion, const QString &legalCopyright)
+{
+    const QByteArray versionInfo = makeApplicationVersionResource(productName, productVersion,
+        legalCopyright);
+    const QString nativePath = QDir::toNativeSeparators(application);
+    HANDLE updateResource = BeginUpdateResourceW(reinterpret_cast<LPCWSTR>(nativePath.utf16()), FALSE);
+    if (!updateResource) {
+        throw Error(QString::fromLatin1("Cannot begin updating version resource (%1).")
+            .arg(GetLastError()));
+    }
+
+    if (!UpdateResourceW(updateResource, RT_VERSION, MAKEINTRESOURCEW(1),
+        MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), const_cast<char *>(versionInfo.constData()),
+        DWORD(versionInfo.size()))) {
+        const DWORD error = GetLastError();
+        EndUpdateResourceW(updateResource, TRUE);
+        throw Error(QString::fromLatin1("Cannot update version resource (%1).").arg(error));
+    }
+
+    if (!EndUpdateResourceW(updateResource, FALSE))
+        throw Error(QString::fromLatin1("Cannot commit version resource update (%1).")
+            .arg(GetLastError()));
+}
 
 /*!
     \internal
