@@ -19,6 +19,19 @@ XZ_PKG="$PKG/xz"
 ZLIB_PKG="$PKG/zlib"
 OPENSSL_PKG="$PKG/openssl"
 
+SEVEN_ZIP="/c/Program Files/7-Zip/7z.exe"
+if [[ ! -x "$SEVEN_ZIP" ]]; then
+    echo "7-Zip not found at $SEVEN_ZIP" >&2
+    exit 1
+fi
+
+extract_package() {
+    local archive destination
+    archive=$(cygpath -aw "$1")
+    destination=$(cygpath -aw "$2")
+    "$SEVEN_ZIP" x "$archive" "-o$destination" -y
+}
+
 echo "Cleanup previous build"
 rm -rf "$QT_STAT_PKG"
 rm -rf "$QT_JOM_PKG"
@@ -52,10 +65,10 @@ echo "Fetching OpenSSL package"
 gh release download --repo "$REPO" "$VERSION" \
     --pattern "$OPENSSL_ASSET" --output "$OPENSSL_PKG.zip"
 
-echo "Unzipping packages"	
-unzip "$QT_STAT_PKG.zip" -d "$QT_STAT_PKG"
-unzip "$QT_JOM_PKG.zip" -d "$QT_JOM_PKG"
-unzip "$BZIP2_PKG.zip" -d "$BZIP2_PKG"
-unzip "$XZ_PKG.zip" -d "$XZ_PKG"
-unzip "$ZLIB_PKG.zip" -d "$ZLIB_PKG"
-unzip "$OPENSSL_PKG.zip" -d "$OPENSSL_PKG"
+echo "Extracting packages"
+extract_package "$QT_STAT_PKG.zip" "$QT_STAT_PKG"
+extract_package "$QT_JOM_PKG.zip" "$QT_JOM_PKG"
+extract_package "$BZIP2_PKG.zip" "$BZIP2_PKG"
+extract_package "$XZ_PKG.zip" "$XZ_PKG"
+extract_package "$ZLIB_PKG.zip" "$ZLIB_PKG"
+extract_package "$OPENSSL_PKG.zip" "$OPENSSL_PKG"
