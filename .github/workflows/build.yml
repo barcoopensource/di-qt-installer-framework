@@ -23,16 +23,6 @@ jobs:
     runs-on: windows-2022
     steps:
         - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        - name: Install unzip
-          shell: pwsh
-          run: |
-            choco install unzip --yes --no-progress
-            $chocolateyBin = Join-Path $env:ChocolateyInstall "bin"
-            $unzipExe = Join-Path $chocolateyBin "unzip.exe"
-            if (-not (Test-Path $unzipExe)) {
-              throw "Chocolatey did not install unzip.exe at $unzipExe"
-            }
-            $chocolateyBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
         - name: download packages
           shell: bash
           run: ./scripts/package-download.sh
