@@ -27,6 +27,7 @@
 **************************************************************************/
 
 #include "componentselectionpage_p.h"
+#include "centeredactiondelegate_p.h"
 
 #include "globals.h"
 #include "packagemanagergui.h"
@@ -55,7 +56,6 @@
 #include <QStackedWidget>
 #include <QLineEdit>
 #include <QStandardItemModel>
-#include <QStyledItemDelegate>
 #include <QStyle>
 
 namespace QInstaller {
@@ -87,6 +87,8 @@ ComponentSelectionPagePrivate::ComponentSelectionPagePrivate(ComponentSelectionP
 {
     m_treeView->setObjectName(QLatin1String("ComponentsTreeView"));
     m_treeView->setUniformRowHeights(true);
+    m_treeView->setItemDelegateForColumn(ComponentModelHelper::ActionColumn,
+                                         new CenteredActionDelegate(m_treeView));
 
     QFont captionFont = m_treeView->font();
     captionFont.setPixelSize(16);
@@ -309,6 +311,11 @@ void ComponentSelectionPagePrivate::updateTreeView()
     m_proxyModel->setSourceModel(m_currentModel);
     m_treeView->setModel(m_proxyModel);
     expandDefault();
+    //make 'Size' column  appear before 'Action' without changing enum definition
+    const int sizeVisualIndex = m_treeView->header()->visualIndex(ComponentModelHelper::UncompressedSizeColumn);
+    const int actionVisualIndex = m_treeView->header()->visualIndex(ComponentModelHelper::ActionColumn);
+    if (actionVisualIndex >= 0 && sizeVisualIndex > actionVisualIndex)
+        m_treeView->header()->moveSection(sizeVisualIndex, actionVisualIndex);
     m_treeView->header()->setStretchLastSection(false);
 
     const bool installActionColumnVisible = m_core->settings().installActionColumnVisible();
@@ -351,6 +358,14 @@ void ComponentSelectionPagePrivate::updateTreeView()
         if (i == ComponentModelHelper::NameColumn)
             continue;
         m_treeView->resizeColumnToContents(i);
+    }
+
+    if (installActionColumnVisible) {
+    const int actionColumn = ComponentModelHelper::ActionColumn;
+    const int minimumInitialWidth = 200; 
+    //initial width for action column to avoid masked header
+    m_treeView->setColumnWidth(
+        actionColumn, qMax(minimumInitialWidth, m_treeView->columnWidth(actionColumn)));
     }
 
     bool hasChildren = false;
