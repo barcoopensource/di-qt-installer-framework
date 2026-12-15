@@ -194,8 +194,38 @@ QVariant ComponentModel::data(const QModelIndex &index, int role) const
             if (role == Qt::CheckStateRole)
                 return QVariant();
             if (index.column() == ComponentModelHelper::ActionColumn) {
-                if (role == Qt::DecorationRole)
-                    return iconCache->icon(component->installAction());
+                //preserving inherent behavior of using icon for the action
+                // if (role == Qt::DecorationRole)
+                //     return iconCache->icon(component->installAction());
+                if (role == Qt::TextAlignmentRole)
+                    return int(Qt::AlignCenter);
+
+                if (role == Qt::DisplayRole) {
+                    switch (component->installAction()) {
+                    case ComponentModelHelper::Install:
+                        return tr("Will be added");
+                    case ComponentModelHelper::Uninstall:
+                        return tr("Will be removed");
+                    case ComponentModelHelper::KeepInstalled:
+                        return tr("Installed");
+                    case ComponentModelHelper::KeepUninstalled:
+                    default:
+                        return QString();
+                    }
+                }
+
+                if (role == Qt::ForegroundRole) {
+                    switch (component->installAction()) {
+                    case ComponentModelHelper::Install:
+                        return QColor("#6DA7FF");
+                    case ComponentModelHelper::Uninstall:
+                        return QColor("#FF8F89");
+                    case ComponentModelHelper::KeepInstalled:
+                        return QColor(255, 255, 255, 217);
+                    default:
+                        return QVariant();
+                    }
+                }
                 if (role == Qt::ToolTipRole) {
                     switch (component->installAction()) {
                     case ComponentModelHelper::Install:
@@ -278,8 +308,13 @@ bool ComponentModel::setData(const QModelIndex &index, const QVariant &value, in
 */
 QVariant ComponentModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
-    if (section >= 0 && section < columnCount() && orientation == Qt::Horizontal && role == Qt::DisplayRole)
-        return m_headerData.at(section);
+    if (section >= 0 && section < columnCount() && orientation == Qt::Horizontal) {
+        if (role == Qt::DisplayRole)
+            return m_headerData.at(section);
+        //AlignCenter for action column header
+        if (section == ComponentModelHelper::ActionColumn && role == Qt::TextAlignmentRole)
+            return int(Qt::AlignCenter);
+    }
     return QVariant();
 }
 
